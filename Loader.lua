@@ -1,305 +1,402 @@
 --[[
-    SOLO HUB — Discord Gate Loader
-    ------------------------------------------------------------------
-    No keys required. Directs users to your Discord community to unlock
-    and run the script.
---]]
+	SOLO HUB - DISCORD GATE
+	Discord: https://discord.gg/8SBVWCdua8
+]]
 
-----------------------------------------------------------------------
--- CONFIGURATION
-----------------------------------------------------------------------
-local CONFIG = {
-    Brand        = "SOLO HUB",
-    Tagline      = "Join our Discord community to unlock the script",
-    Discord      = "https://discord.gg/Xbg8dHvRg",
-
-    -- The script executed once unlocked:
-    HUB_URL      = "https://raw.githubusercontent.com/YOURNAME/YOURREPO/main/SoloHub.lua",
-
-    -- Remember that they unlocked it on this device
-    RememberUnlock = true,
-    SaveFile       = "Solo/unlocked.txt",
-}
-
-----------------------------------------------------------------------
--- SERVICES & UTILS
-----------------------------------------------------------------------
-local Players      = game:GetService("Players")
+local Players = game:GetService("Players")
 local TweenService = game:GetService("TweenService")
-local UserInput    = game:GetService("UserInputService")
-local GuiService   = game:GetService("GuiService")
-local LocalPlayer  = Players.LocalPlayer or Players:GetPropertyChangedSignal("LocalPlayer"):Wait() or Players.LocalPlayer
+local UserInputService = game:GetService("UserInputService")
+local RunService = game:GetService("RunService")
+local CoreGui = game:GetService("CoreGui")
+local HttpService = game:GetService("HttpService")
 
-local function copyLink()
-    local ok = pcall(function()
-        if setclipboard then
-            setclipboard(CONFIG.Discord)
-        elseif toclipboard then
-            toclipboard(CONFIG.Discord)
-        elseif syn and syn.write_clipboard then
-            syn.write_clipboard(CONFIG.Discord)
-        end
-    end)
-    return ok
-end
-
-local function openLink()
-    pcall(function() GuiService:OpenBrowserWindow(CONFIG.Discord) end)
-end
-
-local function hasUnlocked()
-    if not (CONFIG.RememberUnlock and isfile and readfile) then return false end
-    local ok, res = pcall(function()
-        return isfile(CONFIG.SaveFile) and readfile(CONFIG.SaveFile) == "UNLOCKED"
-    end)
-    return ok and res or false
-end
-
-local function saveUnlock()
-    if not (CONFIG.RememberUnlock and writefile) then return end
-    pcall(function()
-        if makefolder and isfolder and not isfolder("Solo") then makefolder("Solo") end
-        writefile(CONFIG.SaveFile, "UNLOCKED")
-    end)
-end
-
-local function launchHub()
-    local ok, err = pcall(function()
-        loadstring(game:HttpGet(CONFIG.HUB_URL))()
-    end)
-    if not ok then
-        warn(string.format("[%s] Failed to load hub payload: %s", CONFIG.Brand, tostring(err)))
-    end
-end
-
--- If already unlocked previously, launch directly without showing UI
-if hasUnlocked() then
-    launchHub()
-    return
-end
-
-----------------------------------------------------------------------
--- UI THEME
-----------------------------------------------------------------------
-local T = {
-    bg      = Color3.fromRGB(8, 8, 10),
-    card    = Color3.fromRGB(16, 16, 20),
-    lift    = Color3.fromRGB(26, 26, 32),
-    line    = Color3.fromRGB(58, 58, 68),
-    text    = Color3.fromRGB(246, 246, 250),
-    dim     = Color3.fromRGB(148, 148, 160),
-    mute    = Color3.fromRGB(96, 96, 108),
-    white   = Color3.fromRGB(255, 255, 255),
-    ink     = Color3.fromRGB(10, 10, 13),
-    good    = Color3.fromRGB(190, 255, 205),
-}
-
-local function corner(p, r)
-    local c = Instance.new("UICorner")
-    c.CornerRadius = UDim.new(0, r or 10)
-    c.Parent = p
-    return c
-end
-
-local function stroke(p, col, th, tr)
-    local s = Instance.new("UIStroke")
-    s.Color = col or T.line
-    s.Thickness = th or 1
-    s.Transparency = tr or 0
-    s.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
-    s.Parent = p
-    return s
-end
-
-local function tween(inst, time, props, style)
-    local t = TweenService:Create(inst, TweenInfo.new(time, style or Enum.EasingStyle.Quint, Enum.EasingDirection.Out), props)
-    t:Play()
-    return t
-end
-
-----------------------------------------------------------------------
--- UI CREATION
-----------------------------------------------------------------------
-if _G.SoloDiscordGate then pcall(function() _G.SoloDiscordGate:Destroy() end) end
-
-local gui = Instance.new("ScreenGui")
-gui.Name = "SoloDiscordGate"
-gui.ResetOnSpawn = false
-gui.IgnoreGuiInset = true
-gui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
-gui.DisplayOrder = 999999
-_G.SoloDiscordGate = gui
+local LP = Players.LocalPlayer
+local INVITE_CODE = "8SBVWCdua8"
+local DISCORD_INVITE = "https://discord.gg/" .. INVITE_CODE
+local GUI_NAME = "SoloHub_KeyAuth"
+local WINDOW_W, WINDOW_H = 440, 318
 
 pcall(function()
-    if gethui then gui.Parent = gethui()
-    elseif syn and syn.protect_gui then syn.protect_gui(gui); gui.Parent = game:GetService("CoreGui")
-    else gui.Parent = game:GetService("CoreGui") end
+	if CoreGui:FindFirstChild(GUI_NAME) then CoreGui[GUI_NAME]:Destroy() end
 end)
-if not gui.Parent then gui.Parent = LocalPlayer:WaitForChild("PlayerGui") end
+if LP:FindFirstChild("PlayerGui") and LP.PlayerGui:FindFirstChild(GUI_NAME) then
+	LP.PlayerGui[GUI_NAME]:Destroy()
+end
 
--- Backdrop
-local shade = Instance.new("Frame")
-shade.Size = UDim2.fromScale(1, 1)
-shade.BackgroundColor3 = Color3.new(0, 0, 0)
-shade.BackgroundTransparency = 1
-shade.BorderSizePixel = 0
-shade.Parent = gui
-tween(shade, 0.45, { BackgroundTransparency = 0.4 })
+local WHITE = Color3.fromRGB(255, 255, 255)
+local T = {
+	bgTop     = Color3.fromRGB(20, 21, 34),
+	bgBottom  = Color3.fromRGB(7, 7, 10),
+	card      = Color3.fromRGB(21, 22, 30),
+	line      = Color3.fromRGB(48, 50, 66),
+	text      = Color3.fromRGB(246, 246, 250),
+	dim       = Color3.fromRGB(160, 162, 178),
+	mute      = Color3.fromRGB(104, 106, 122),
+	discord   = Color3.fromRGB(88, 101, 242),
+	discordHi = Color3.fromRGB(142, 153, 255),
+	good      = Color3.fromRGB(87, 242, 135),
+	bad       = Color3.fromRGB(238, 112, 112),
+}
+local BOLD = Enum.Font.BuilderSansBold
+local MEDIUM = Enum.Font.BuilderSansMedium
+local BODY = Enum.Font.BuilderSans
 
--- Window Card
-local BASE_W, BASE_H = 420, 360
-local card = Instance.new("Frame")
-card.Name = "Card"
-card.AnchorPoint = Vector2.new(0.5, 0.5)
-card.Position = UDim2.fromScale(0.5, 0.5)
-card.Size = UDim2.fromOffset(BASE_W, BASE_H)
-card.BackgroundColor3 = T.card
-card.BorderSizePixel = 0
-card.Active = true
-card.Draggable = true
-card.Parent = gui
-corner(card, 16)
-stroke(card, T.line, 1, 0.25)
+local function make(class, props, parent)
+	local obj = Instance.new(class)
+	for key, value in pairs(props) do
+		obj[key] = value
+	end
+	obj.Parent = parent
+	return obj
+end
 
--- Responsive Scale
-local scale = Instance.new("UIScale")
-scale.Parent = card
+local function round(parent, radius)
+	make("UICorner", { CornerRadius = UDim.new(0, radius) }, parent)
+end
+
+local function label(parent, props)
+	props.BackgroundTransparency = 1
+	return make("TextLabel", props, parent)
+end
+
+local function tween(obj, time, props, style, direction)
+	local t = TweenService:Create(obj, TweenInfo.new(time, style or Enum.EasingStyle.Quad, direction or Enum.EasingDirection.Out), props)
+	t:Play()
+	return t
+end
+
+local screen = make("ScreenGui", {
+	Name = GUI_NAME,
+	ResetOnSpawn = false,
+	IgnoreGuiInset = true,
+	DisplayOrder = 999,
+	ZIndexBehavior = Enum.ZIndexBehavior.Sibling,
+})
+pcall(function() screen.Parent = CoreGui end)
+if not screen.Parent then
+	screen.Parent = LP:WaitForChild("PlayerGui")
+end
+
+local backdrop = make("Frame", {
+	Size = UDim2.fromScale(1, 1),
+	BackgroundColor3 = Color3.new(0, 0, 0),
+	BackgroundTransparency = 1,
+	BorderSizePixel = 0,
+}, screen)
+
+local main = make("Frame", {
+	Name = "MainCard",
+	AnchorPoint = Vector2.new(0.5, 0.5),
+	Size = UDim2.fromOffset(WINDOW_W, WINDOW_H),
+	Position = UDim2.fromScale(0.5, 0.5),
+	BackgroundColor3 = WHITE,
+	BorderSizePixel = 0,
+}, screen)
+round(main, 16)
+make("UIGradient", {
+	Rotation = 90,
+	Color = ColorSequence.new(T.bgTop, T.bgBottom),
+}, main)
+
+local mainScale = make("UIScale", { Scale = 0 }, main)
 
 local function fitScale()
-    local vp = workspace.CurrentCamera and workspace.CurrentCamera.ViewportSize
-    if not vp or vp.X <= 0 then return 0.85 end
-    local touch = UserInput.TouchEnabled and not UserInput.KeyboardEnabled
-    local target = touch and 0.75 or 0.85
-    local maxW = (vp.X - 40) / BASE_W
-    local maxH = (vp.Y - 40) / BASE_H
-    return math.clamp(math.min(target, maxW, maxH), 0.5, 0.95)
-end
-scale.Scale = fitScale()
-
--- Monogram Crest
-local crest = Instance.new("Frame")
-crest.AnchorPoint = Vector2.new(0.5, 0)
-crest.Position = UDim2.new(0.5, 0, 0, 26)
-crest.Size = UDim2.fromOffset(68, 68)
-crest.BackgroundColor3 = T.white
-crest.BorderSizePixel = 0
-crest.Parent = card
-corner(crest, 34)
-
-local letter = Instance.new("TextLabel")
-letter.BackgroundTransparency = 1
-letter.Size = UDim2.fromScale(1, 1)
-letter.Font = Enum.Font.GothamBlack
-letter.Text = "S"
-letter.TextSize = 40
-letter.TextColor3 = T.ink
-letter.Parent = crest
-
--- Labels
-local title = Instance.new("TextLabel")
-title.BackgroundTransparency = 1
-title.Position = UDim2.fromOffset(0, 108)
-title.Size = UDim2.new(1, 0, 0, 24)
-title.Font = Enum.Font.GothamBlack
-title.Text = CONFIG.Brand
-title.TextSize = 22
-title.TextColor3 = T.text
-title.Parent = card
-
-local sub = Instance.new("TextLabel")
-sub.BackgroundTransparency = 1
-sub.Position = UDim2.fromOffset(24, 136)
-sub.Size = UDim2.new(1, -48, 0, 36)
-sub.Font = Enum.Font.Gotham
-sub.Text = "This script is completely free, but requires joining our Discord server to get access and stay updated."
-sub.TextSize = 12
-sub.TextColor3 = T.dim
-sub.TextWrapped = true
-sub.Parent = card
-
--- Status Text
-local status = Instance.new("TextLabel")
-status.BackgroundTransparency = 1
-status.Position = UDim2.fromOffset(24, 186)
-status.Size = UDim2.new(1, -48, 0, 18)
-status.Font = Enum.Font.GothamMedium
-status.Text = "Click the button below to join & unlock."
-status.TextSize = 11
-status.TextColor3 = T.mute
-status.Parent = card
-
--- Join Button
-local joinBtn = Instance.new("TextButton")
-joinBtn.Position = UDim2.fromOffset(28, 220)
-joinBtn.Size = UDim2.new(1, -56, 0, 46)
-joinBtn.BackgroundColor3 = T.white
-joinBtn.AutoButtonColor = false
-joinBtn.Font = Enum.Font.GothamBold
-joinBtn.Text = "JOIN DISCORD TO UNLOCK"
-joinBtn.TextSize = 13
-joinBtn.TextColor3 = T.ink
-joinBtn.Parent = card
-corner(joinBtn, 10)
-
--- Close Button
-local close = Instance.new("TextButton")
-close.Size = UDim2.fromOffset(28, 28)
-close.Position = UDim2.new(1, -38, 0, 14)
-close.BackgroundColor3 = T.lift
-close.BackgroundTransparency = 0.35
-close.AutoButtonColor = false
-close.Font = Enum.Font.GothamBold
-close.Text = "X"
-close.TextSize = 11
-close.TextColor3 = T.dim
-close.Parent = card
-corner(close, 8)
-
--- Footer Info
-local footer = Instance.new("TextLabel")
-footer.BackgroundTransparency = 1
-footer.Position = UDim2.fromOffset(24, 280)
-footer.Size = UDim2.new(1, -48, 0, 48)
-footer.Font = Enum.Font.Gotham
-footer.Text = CONFIG.Discord .. "\n(Invite link will be copied to your clipboard)"
-footer.TextSize = 11
-footer.TextColor3 = T.mute
-footer.Parent = card
-
-----------------------------------------------------------------------
--- INTERACTIONS
-----------------------------------------------------------------------
-local function dismiss()
-    tween(shade, 0.25, { BackgroundTransparency = 1 })
-    tween(card, 0.25, { Size = UDim2.fromOffset(BASE_W, 0), BackgroundTransparency = 1 })
-    task.delay(0.3, function() gui:Destroy() end)
+	local view = screen.AbsoluteSize
+	return math.min(1, (view.X - 24) / WINDOW_W, (view.Y - 24) / WINDOW_H)
 end
 
-close.MouseButton1Click:Connect(dismiss)
+local glow = make("UIStroke", {
+	Color = WHITE,
+	Thickness = 1.6,
+	ApplyStrokeMode = Enum.ApplyStrokeMode.Border,
+}, main)
+local glowGradient = make("UIGradient", {
+	Color = ColorSequence.new({
+		ColorSequenceKeypoint.new(0, T.discord),
+		ColorSequenceKeypoint.new(0.5, T.line),
+		ColorSequenceKeypoint.new(1, T.discordHi),
+	}),
+}, glow)
 
-local processing = false
-joinBtn.MouseButton1Click:Connect(function()
-    if processing then return end
-    processing = true
+local top = make("Frame", {
+	Size = UDim2.new(1, 0, 0, 68),
+	BackgroundTransparency = 1,
+}, main)
 
-    copyLink()
-    openLink()
+local badge = make("Frame", {
+	Size = UDim2.fromOffset(40, 40),
+	Position = UDim2.fromOffset(20, 20),
+	BackgroundColor3 = T.discord,
+	BorderSizePixel = 0,
+}, top)
+round(badge, 10)
+label(badge, {
+	Size = UDim2.fromScale(1, 1),
+	Font = BOLD,
+	TextSize = 24,
+	TextColor3 = WHITE,
+	Text = "S",
+})
 
-    status.Text = "Invite link copied! Opening Discord..."
-    status.TextColor3 = T.good
-    joinBtn.Text = "JOINING SERVER..."
-    tween(joinBtn, 0.2, { BackgroundColor3 = Color3.fromRGB(226, 226, 236) })
+label(top, {
+	Position = UDim2.fromOffset(72, 21),
+	Size = UDim2.fromOffset(280, 21),
+	Font = BOLD,
+	TextSize = 18,
+	TextColor3 = T.text,
+	TextXAlignment = Enum.TextXAlignment.Left,
+	Text = "Solo Hub",
+})
 
-    -- Short wait simulating link visit, then unlocks
-    task.wait(2.2)
+local liveDot = make("Frame", {
+	Position = UDim2.fromOffset(72, 46),
+	Size = UDim2.fromOffset(7, 7),
+	BackgroundColor3 = T.good,
+	BorderSizePixel = 0,
+	Visible = false,
+}, top)
+round(liveDot, 4)
 
-    joinBtn.Text = "ACCESS UNLOCKED"
-    tween(joinBtn, 0.2, { BackgroundColor3 = T.good })
-    status.Text = "Unlocked! Loading " .. CONFIG.Brand .. "..."
-    saveUnlock()
+local countLabel = label(top, {
+	Position = UDim2.fromOffset(72, 42),
+	Size = UDim2.fromOffset(280, 15),
+	Font = MEDIUM,
+	TextSize = 13,
+	TextColor3 = T.dim,
+	TextXAlignment = Enum.TextXAlignment.Left,
+	Text = "Official Discord",
+})
 
-    task.wait(0.8)
-    dismiss()
-    task.wait(0.2)
-    launchHub()
+local closeBtn = make("TextButton", {
+	Size = UDim2.fromOffset(30, 30),
+	Position = UDim2.new(1, -46, 0, 16),
+	BackgroundColor3 = T.card,
+	BackgroundTransparency = 1,
+	BorderSizePixel = 0,
+	AutoButtonColor = false,
+	Font = MEDIUM,
+	TextSize = 14,
+	TextColor3 = T.mute,
+	Text = "✕",
+}, top)
+round(closeBtn, 8)
+
+label(main, {
+	Position = UDim2.fromOffset(20, 80),
+	Size = UDim2.new(1, -40, 0, 32),
+	Font = BOLD,
+	TextSize = 27,
+	TextColor3 = T.text,
+	TextXAlignment = Enum.TextXAlignment.Left,
+	Text = "Get the script on Discord",
+})
+
+label(main, {
+	Position = UDim2.fromOffset(20, 113),
+	Size = UDim2.new(1, -40, 0, 20),
+	Font = BODY,
+	TextSize = 15,
+	TextColor3 = T.dim,
+	TextXAlignment = Enum.TextXAlignment.Left,
+	Text = "Join the server to grab the newest version.",
+})
+
+local chipRow = make("Frame", {
+	Position = UDim2.fromOffset(20, 148),
+	Size = UDim2.new(1, -40, 0, 30),
+	BackgroundTransparency = 1,
+}, main)
+make("UIListLayout", {
+	FillDirection = Enum.FillDirection.Horizontal,
+	Padding = UDim.new(0, 8),
+	SortOrder = Enum.SortOrder.LayoutOrder,
+}, chipRow)
+
+for order, text in ipairs({ "Latest scripts", "Update alerts", "Community help" }) do
+	local chip = make("Frame", {
+		LayoutOrder = order,
+		Size = UDim2.new(1 / 3, -6, 1, 0),
+		BackgroundColor3 = T.card,
+		BorderSizePixel = 0,
+	}, chipRow)
+	round(chip, 8)
+	make("UIStroke", { Color = T.line, Thickness = 1 }, chip)
+	label(chip, {
+		Size = UDim2.fromScale(1, 1),
+		Font = MEDIUM,
+		TextSize = 13,
+		TextColor3 = T.dim,
+		Text = text,
+	})
+end
+
+local discordBtn = make("TextButton", {
+	Size = UDim2.new(1, -40, 0, 56),
+	Position = UDim2.fromOffset(20, 194),
+	BackgroundColor3 = WHITE,
+	BorderSizePixel = 0,
+	AutoButtonColor = false,
+	Text = "",
+}, main)
+round(discordBtn, 12)
+local btnScale = make("UIScale", { Scale = 1 }, discordBtn)
+local shimmer = make("UIGradient", {
+	Color = ColorSequence.new({
+		ColorSequenceKeypoint.new(0, T.discord),
+		ColorSequenceKeypoint.new(0.42, T.discord),
+		ColorSequenceKeypoint.new(0.5, T.discordHi),
+		ColorSequenceKeypoint.new(0.58, T.discord),
+		ColorSequenceKeypoint.new(1, T.discord),
+	}),
+	Rotation = 15,
+	Offset = Vector2.new(-1, 0),
+}, discordBtn)
+
+local btnLabel = label(discordBtn, {
+	Size = UDim2.fromScale(1, 1),
+	Font = BOLD,
+	TextSize = 19,
+	TextColor3 = WHITE,
+	Text = "Join Discord  →",
+})
+
+local status = label(main, {
+	Position = UDim2.fromOffset(20, 264),
+	Size = UDim2.new(1, -40, 0, 36),
+	Font = MEDIUM,
+	TextSize = 13,
+	TextWrapped = true,
+	TextColor3 = T.mute,
+	Text = "discord.gg/" .. INVITE_CODE,
+})
+
+local function httpRequest(options)
+	local send = request or http_request or (syn and syn.request)
+	if not send then return nil end
+	local ok, response = pcall(send, options)
+	return ok and response or nil
+end
+
+local function promptDiscordApp()
+	local response = httpRequest({
+		Url = "http://127.0.0.1:6463/rpc?v=1",
+		Method = "POST",
+		Headers = {
+			["Content-Type"] = "application/json",
+			["Origin"] = "https://discord.com",
+		},
+		Body = HttpService:JSONEncode({
+			cmd = "INVITE_BROWSER",
+			nonce = HttpService:GenerateGUID(false),
+			args = { code = INVITE_CODE },
+		}),
+	})
+	return response ~= nil and response.StatusCode == 200
+end
+
+local function copyInvite()
+	local copy = setclipboard or toclipboard
+	if not copy then return false end
+	return (pcall(copy, DISCORD_INVITE))
+end
+
+local function setStatus(text, color)
+	status.Text = text
+	status.TextColor3 = color
+end
+
+task.spawn(function()
+	local response = httpRequest({
+		Url = "https://discord.com/api/v9/invites/" .. INVITE_CODE .. "?with_counts=true",
+		Method = "GET",
+	})
+	if not response or response.StatusCode ~= 200 then return end
+	local ok, data = pcall(HttpService.JSONDecode, HttpService, response.Body)
+	if not ok or not data.approximate_member_count or not screen.Parent then return end
+	liveDot.Visible = true
+	countLabel.Position = UDim2.fromOffset(85, 42)
+	countLabel.Text = string.format("%d online  ·  %d members", data.approximate_presence_count or 0, data.approximate_member_count)
 end)
+
+discordBtn.MouseEnter:Connect(function() tween(btnScale, 0.15, { Scale = 1.025 }) end)
+discordBtn.MouseLeave:Connect(function() tween(btnScale, 0.15, { Scale = 1 }) end)
+discordBtn.MouseButton1Down:Connect(function() tween(btnScale, 0.08, { Scale = 0.97 }) end)
+discordBtn.MouseButton1Up:Connect(function() tween(btnScale, 0.12, { Scale = 1.025 }) end)
+
+local busy = false
+discordBtn.MouseButton1Click:Connect(function()
+	if busy then return end
+	busy = true
+	local copied = copyInvite()
+	btnLabel.Text = "Opening..."
+	task.spawn(function()
+		if promptDiscordApp() then
+			btnLabel.Text = "Invite opened ✓"
+			setStatus("Check Discord and accept the invite.", T.good)
+		elseif copied then
+			btnLabel.Text = "Link copied ✓"
+			setStatus("Paste the link in your browser to join.", T.good)
+		else
+			btnLabel.Text = "Join Discord  →"
+			setStatus("Join here: " .. DISCORD_INVITE, T.bad)
+		end
+		task.wait(2.5)
+		if screen.Parent then btnLabel.Text = "Join Discord  →" end
+		busy = false
+	end)
+end)
+
+closeBtn.MouseEnter:Connect(function()
+	tween(closeBtn, 0.12, { BackgroundTransparency = 0, TextColor3 = T.bad })
+end)
+closeBtn.MouseLeave:Connect(function()
+	tween(closeBtn, 0.12, { BackgroundTransparency = 1, TextColor3 = T.mute })
+end)
+closeBtn.MouseButton1Click:Connect(function()
+	tween(backdrop, 0.2, { BackgroundTransparency = 1 })
+	tween(mainScale, 0.2, { Scale = 0 }, Enum.EasingStyle.Back, Enum.EasingDirection.In).Completed:Connect(function()
+		screen:Destroy()
+	end)
+end)
+
+local dragging, dragStart, startCenter
+top.InputBegan:Connect(function(input)
+	if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+		dragging = true
+		dragStart = input.Position
+		startCenter = main.AbsolutePosition + main.AbsoluteSize / 2
+	end
+end)
+
+local connections = {
+	UserInputService.InputEnded:Connect(function(input)
+		if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+			dragging = false
+		end
+	end),
+	UserInputService.InputChanged:Connect(function(input)
+		if dragging and (input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch) then
+			local delta = input.Position - dragStart
+			local view = screen.AbsoluteSize
+			local half = main.AbsoluteSize / 2
+			main.Position = UDim2.fromOffset(
+				math.clamp(startCenter.X + delta.X, half.X, math.max(half.X, view.X - half.X)),
+				math.clamp(startCenter.Y + delta.Y, half.Y, math.max(half.Y, view.Y - half.Y))
+			)
+		end
+	end),
+	RunService.RenderStepped:Connect(function(dt)
+		glowGradient.Rotation = (glowGradient.Rotation + dt * 60) % 360
+		local offset = shimmer.Offset.X + dt * 0.55
+		shimmer.Offset = Vector2.new(offset > 1 and -1 or offset, 0)
+	end),
+}
+
+screen.Destroying:Connect(function()
+	for _, connection in ipairs(connections) do
+		connection:Disconnect()
+	end
+end)
+
+tween(backdrop, 0.3, { BackgroundTransparency = 0.45 })
+tween(mainScale, 0.4, { Scale = fitScale() }, Enum.EasingStyle.Back)
